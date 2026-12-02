@@ -1,6 +1,6 @@
-# 📝 My Notes
+# 📝 Ingatin
 
-My Notes adalah aplikasi pencatatan sederhana berbasis web yang dibuat menggunakan Vue 3 dan Vite.
+Ingatin adalah aplikasi pencatatan sederhana berbasis web yang dibuat menggunakan Vue 3 dan Vite.
 
 Aplikasi ini dirancang untuk menyimpan catatan secara lokal di browser menggunakan `localStorage`, sehingga tidak membutuhkan backend maupun database.
 
@@ -94,7 +94,7 @@ npm run build
 ## 📁 Project Struktur
 
 ```text
-MyNotes/
+Ingatin/
 ├── public/
 ├── src/
 │   ├── components/
