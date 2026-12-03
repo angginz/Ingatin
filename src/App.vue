@@ -4,6 +4,7 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
+  watch,
 } from 'vue'
 
 import {
@@ -129,6 +130,14 @@ const pageTitle = computed(() => {
     'Notes'
   )
 })
+
+watch(
+  pageTitle,
+  title => {
+    document.title = `${title} · Ingatin`
+  },
+  { immediate: true }
+)
 
 const pageDescription = computed(() => {
   if (selectedTag.value) {
