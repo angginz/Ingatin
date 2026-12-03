@@ -128,7 +128,7 @@ const menus = [
             dark:text-zinc-100
           "
         >
-          Ingetin
+          Ingatin
         </h1>
 
         <p
