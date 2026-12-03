@@ -1,12 +1,26 @@
 import { computed, ref, watch } from 'vue'
-import { loadNotes, saveNotes } from '../utils/storage'
+import { createTitle, loadNotes, saveNotes } from '../utils/storage'
+
+export const TRASH_RETENTION_DAYS = 30
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+
+function isTrashExpired(deletedAt) {
+  if (!deletedAt) return false
+  const deletedTime = new Date(deletedAt).getTime()
+  if (Number.isNaN(deletedTime)) return false
+
+  return Date.now() - deletedTime >= TRASH_RETENTION_DAYS * MS_PER_DAY
+}
 
 export function useNotes() {
-  const notes = ref(loadNotes())
+  const notes = ref(
+    loadNotes().filter(note => !isTrashExpired(note.deletedAt))
+  )
 
   const searchQuery = ref('')
   const sortBy = ref('updated')
   const activeView = ref('all')
+  const selectedTag = ref(null)
 
   const filteredNotes = computed(() => {
     let result = [...notes.value]
@@ -40,6 +54,12 @@ export function useNotes() {
       )
     }
 
+    if (selectedTag.value) {
+      result = result.filter(note =>
+        note.tags?.includes(selectedTag.value)
+      )
+    }
+
     const query = searchQuery.value
       .trim()
       .toLowerCase()
@@ -52,6 +72,12 @@ export function useNotes() {
         const content =
           note.content?.toLowerCase() ?? ''
 
+        const checklistText =
+          note.items
+            ?.map(item => item.text)
+            .join(' ')
+            .toLowerCase() ?? ''
+
         const tags =
           note.tags
             ?.join(' ')
@@ -60,6 +86,7 @@ export function useNotes() {
         return (
           title.includes(query) ||
           content.includes(query) ||
+          checklistText.includes(query) ||
           tags.includes(query)
         )
       })
@@ -120,6 +147,22 @@ export function useNotes() {
     ).length,
   }))
 
+  const availableTags = computed(() => {
+    const tagCounts = new Map()
+
+    notes.value.forEach(note => {
+      if (note.deletedAt) return
+
+      note.tags?.forEach(tag => {
+        tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1)
+      })
+    })
+
+    return Array.from(tagCounts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  })
+
   function addNote() {
     const now = new Date().toISOString()
 
@@ -127,7 +170,10 @@ export function useNotes() {
       id: crypto.randomUUID(),
       title: '',
       content: '',
+      type: 'text',
+      items: [],
       tags: [],
+      color: 'default',
       pinned: false,
       archived: false,
       deletedAt: null,
@@ -333,6 +379,75 @@ export function useNotes() {
       )
   }
 
+  function duplicateNote(id) {
+    const index = notes.value.findIndex(note => note.id === id)
+    if (index === -1) return null
+
+    const source = notes.value[index]
+    const now = new Date().toISOString()
+
+    const copy = {
+      ...source,
+      id: crypto.randomUUID(),
+      title: source.title ? `${source.title} (Copy)` : '',
+      items: (source.items ?? []).map(item => ({
+        ...item,
+        id: crypto.randomUUID(),
+      })),
+      tags: [...(source.tags ?? [])],
+      pinned: false,
+      deletedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    }
+
+    notes.value.splice(index + 1, 0, copy)
+    return copy
+  }
+
+  function ensureAutoTitle(id) {
+    const note = notes.value.find(note => note.id === id)
+    if (!note) return
+
+    if (note.title?.trim()) return
+
+    const sourceText =
+      note.type === 'checklist'
+        ? (note.items ?? []).map(item => item.text).find(text => text?.trim())
+        : note.content
+
+    if (sourceText?.trim()) {
+      const generated = createTitle(sourceText)
+      if (generated) {
+        note.title = generated
+        note.updatedAt = new Date().toISOString()
+      }
+    }
+  }
+
+  function importNotes(importedNotes) {
+    const existingIds = new Set(notes.value.map(note => note.id))
+    let addedCount = 0
+
+    const toAdd = importedNotes.map(note => {
+      const id = existingIds.has(note.id)
+        ? crypto.randomUUID()
+        : note.id
+      existingIds.add(id)
+      addedCount += 1
+      return {
+        ...note,
+        id,
+      }
+    })
+
+    if (toAdd.length) {
+      notes.value = [...toAdd, ...notes.value]
+    }
+
+    return addedCount
+  }
+
   watch(
     notes,
     value => {
@@ -349,14 +464,19 @@ export function useNotes() {
     searchQuery,
     sortBy,
     activeView,
+    selectedTag,
 
     filteredNotes,
     counts,
+    availableTags,
 
     addNote,
     updateNote,
     updateTags,
     togglePin,
+    duplicateNote,
+    ensureAutoTitle,
+    importNotes,
 
     archiveNote,
     unarchiveNote,

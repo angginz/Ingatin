@@ -45,7 +45,7 @@ const states = {
   trash: {
     title: 'Trash is empty',
     description:
-      'Notes moved to trash will appear here before being permanently deleted.',
+      'Notes moved to Trash will be automatically deleted after 30 days.',
     icon: Trash2,
     action: false,
   },

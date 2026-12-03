@@ -8,6 +8,7 @@ import {
 
 import {
   Grid2X2,
+  HelpCircle,
   List,
   Menu,
   Moon,
@@ -18,6 +19,8 @@ import {
 } from 'lucide-vue-next'
 
 import AppSidebar from './components/AppSidebar.vue'
+import ConfirmModal from './components/ConfirmModal.vue'
+import GuideModal from './components/GuideModal.vue'
 import NoteCard from './components/NoteCard.vue'
 import NoteEditor from './components/NoteEditor.vue'
 import EmptyState from './components/EmptyState.vue'
@@ -25,19 +28,25 @@ import UndoToast from './components/UndoToast.vue'
 
 import { useNotes } from './composables/useNotes'
 import { useTheme } from './composables/useTheme'
+import { parseImportedNotes } from './utils/storage'
 
 const {
   notes,
   searchQuery,
   sortBy,
   activeView,
+  selectedTag,
   filteredNotes,
   counts,
+  availableTags,
 
   addNote,
   updateNote,
   updateTags,
   togglePin,
+  duplicateNote,
+  ensureAutoTitle,
+  importNotes,
 
   archiveNote,
   unarchiveNote,
@@ -71,6 +80,8 @@ const viewMode = ref(
 )
 
 const toast = ref(null)
+const confirmDialog = ref(null)
+const showGuide = ref(false)
 
 let saveTimer = null
 let toastTimer = null
@@ -102,6 +113,10 @@ const allVisibleSelected = computed(() => {
 })
 
 const pageTitle = computed(() => {
+  if (selectedTag.value) {
+    return `#${selectedTag.value}`
+  }
+
   const titles = {
     all: 'All Notes',
     pinned: 'Pinned Notes',
@@ -116,6 +131,10 @@ const pageTitle = computed(() => {
 })
 
 const pageDescription = computed(() => {
+  if (selectedTag.value) {
+    return `Notes tagged with #${selectedTag.value}.`
+  }
+
   const descriptions = {
     all:
       'All your active notes.',
@@ -127,7 +146,7 @@ const pageDescription = computed(() => {
       'Notes you have archived.',
 
     trash:
-      'Deleted notes can be restored here.',
+      'Notes in Trash will be automatically deleted after 30 days.',
   }
 
   return (
@@ -138,6 +157,7 @@ const pageDescription = computed(() => {
 
 function changeView(view) {
   activeView.value = view
+  selectedTag.value = null
 
   selectedNoteId.value = null
   selectedNoteIds.value = []
@@ -147,7 +167,28 @@ function changeView(view) {
   saveState.value = 'saved'
 }
 
+function selectTag(tag) {
+  if (!tag || selectedTag.value === tag) {
+    selectedTag.value = null
+  } else {
+    selectedTag.value = tag
+    if (activeView.value === 'trash') {
+      activeView.value = 'all'
+    }
+  }
+
+  selectedNoteId.value = null
+  selectedNoteIds.value = []
+}
+
 function createNote() {
+  if (selectedNoteId.value) {
+    ensureAutoTitle(selectedNoteId.value)
+  }
+
+  showGuide.value = false
+  confirmDialog.value = null
+
   const note = addNote()
 
   clearSelection()
@@ -180,6 +221,10 @@ function openNote(note) {
 }
 
 function closeEditor() {
+  if (selectedNoteId.value) {
+    ensureAutoTitle(selectedNoteId.value)
+  }
+
   selectedNoteId.value = null
   saveState.value = 'saved'
 
@@ -369,21 +414,81 @@ function handleUndoTrash() {
   toast.value = null
 }
 
+function showStatusToast(message) {
+  toast.value = {
+    type: 'status',
+    showUndo: false,
+    message,
+  }
+
+  clearTimeout(toastTimer)
+
+  toastTimer = setTimeout(() => {
+    toast.value = null
+  }, 4000)
+}
+
+function handleDuplicate(id) {
+  const copy = duplicateNote(id)
+  if (copy) {
+    showStatusToast('Note duplicated')
+  }
+}
+
+function handleExportNotes() {
+  const payload = {
+    app: 'Ingatin',
+    exportedAt: new Date().toISOString(),
+    notes: notes.value,
+  }
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: 'application/json',
+  })
+
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  const date = new Date().toISOString().slice(0, 10)
+
+  link.href = url
+  link.download = `ingatin-backup-${date}.json`
+  link.click()
+
+  URL.revokeObjectURL(url)
+  showStatusToast(`Exported ${notes.value.length} notes`)
+}
+
+async function handleImportNotes(file) {
+  try {
+    const text = await file.text()
+    const parsed = parseImportedNotes(text)
+    const addedCount = importNotes(parsed)
+
+    showStatusToast(
+      addedCount
+        ? `Imported ${addedCount} notes`
+        : 'No notes found in backup file'
+    )
+  } catch (error) {
+    console.error('Failed to import notes:', error)
+    showStatusToast('Invalid JSON backup file')
+  }
+}
+
 function handleRestore(id) {
   restoreNote(id)
 }
 
 function handlePermanentDelete(id) {
-  const confirmed =
-    window.confirm(
-      'Delete this note permanently?'
-    )
-
-  if (!confirmed) {
-    return
+  confirmDialog.value = {
+    title: 'Delete note permanently?',
+    message: 'This note will be permanently removed and cannot be undone.',
+    confirmLabel: 'Delete',
+    danger: true,
+    onConfirm: () => {
+      permanentlyDelete(id)
+    },
   }
-
-  permanentlyDelete(id)
 }
 
 function handleEmptyTrash() {
@@ -391,19 +496,26 @@ function handleEmptyTrash() {
     return
   }
 
-  const confirmed =
-    window.confirm(
-      `Permanently delete ${counts.value.trash} notes from trash? This action cannot be undone.`
-    )
-
-  if (!confirmed) {
-    return
+  confirmDialog.value = {
+    title: 'Empty trash?',
+    message: `Permanently delete ${counts.value.trash} notes from trash? This action cannot be undone.`,
+    confirmLabel: 'Empty Trash',
+    danger: true,
+    onConfirm: () => {
+      emptyTrash()
+      clearSelection()
+      selectedNoteId.value = null
+    },
   }
+}
 
-  emptyTrash()
+function closeConfirmModal() {
+  confirmDialog.value = null
+}
 
-  clearSelection()
-  selectedNoteId.value = null
+function handleConfirmAction() {
+  confirmDialog.value?.onConfirm?.()
+  confirmDialog.value = null
 }
 
 function closeToast() {
@@ -445,6 +557,22 @@ function handleShortcut(event) {
   if (
     event.key === 'Escape'
   ) {
+    if (showGuide.value) {
+      event.preventDefault()
+
+      showGuide.value = false
+
+      return
+    }
+
+    if (confirmDialog.value) {
+      event.preventDefault()
+
+      closeConfirmModal()
+
+      return
+    }
+
     if (
       selectedNoteId.value
     ) {
@@ -467,11 +595,12 @@ function handleShortcut(event) {
   }
 
   if (
-    (
-      event.metaKey ||
-      event.ctrlKey
-    ) &&
-    event.key === 'Enter'
+    (event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      event.key.toLowerCase() === 'n') ||
+    ((event.metaKey || event.ctrlKey) &&
+      event.key === 'Enter')
   ) {
     event.preventDefault()
 
@@ -490,6 +619,16 @@ function handleShortcut(event) {
     event.preventDefault()
 
     createNote()
+
+    return
+  }
+
+  if (
+    event.key === '?'
+  ) {
+    event.preventDefault()
+
+    showGuide.value = !showGuide.value
 
     return
   }
@@ -557,11 +696,22 @@ onBeforeUnmount(() => {
         activeView
       "
       :counts="counts"
+      :available-tags="availableTags"
+      :selected-tag="selectedTag"
       :mobile-open="
         sidebarOpen
       "
       @change-view="
         changeView
+      "
+      @select-tag="
+        selectTag
+      "
+      @export-notes="
+        handleExportNotes
+      "
+      @import-notes="
+        handleImportNotes
       "
       @close="
         sidebarOpen = false
@@ -696,6 +846,32 @@ onBeforeUnmount(() => {
               </span>
             </button>
 
+            <!-- Guide -->
+            <button
+              class="
+                flex
+                h-10 w-10
+                items-center
+                justify-center
+                rounded-xl
+                border
+                border-zinc-200
+                bg-white
+                text-zinc-600
+                transition
+                hover:bg-zinc-50
+
+                dark:border-zinc-700
+                dark:bg-zinc-900
+                dark:text-zinc-300
+                dark:hover:bg-zinc-800
+              "
+              title="Quick Guide (?)"
+              @click="showGuide = true"
+            >
+              <HelpCircle :size="18" />
+            </button>
+
             <!-- Theme -->
             <button
               class="
@@ -746,6 +922,7 @@ onBeforeUnmount(() => {
                 dark:bg-zinc-100
                 dark:text-zinc-900
               "
+              title="New Note (N)"
               @click="
                 createNote
               "
@@ -757,6 +934,25 @@ onBeforeUnmount(() => {
               <span>
                 New Note
               </span>
+
+              <kbd
+                class="
+                  hidden
+                  rounded-md
+                  bg-white/15
+                  px-1.5
+                  py-0.5
+                  font-mono
+                  text-[11px]
+                  text-white/80
+                  sm:inline
+
+                  dark:bg-zinc-900/15
+                  dark:text-zinc-900/70
+                "
+              >
+                N
+              </kbd>
             </button>
           </div>
         </div>
@@ -1132,6 +1328,10 @@ onBeforeUnmount(() => {
               togglePin
             "
 
+            @duplicate="
+              handleDuplicate
+            "
+
             @trash="
               handleTrash
             "
@@ -1184,11 +1384,27 @@ onBeforeUnmount(() => {
       />
     </div>
 
+    <ConfirmModal
+      v-if="confirmDialog"
+      :title="confirmDialog.title"
+      :message="confirmDialog.message"
+      :confirm-label="confirmDialog.confirmLabel"
+      :danger="confirmDialog.danger"
+      @confirm="handleConfirmAction"
+      @cancel="closeConfirmModal"
+    />
+
+    <GuideModal
+      v-if="showGuide"
+      @close="showGuide = false"
+    />
+
     <UndoToast
       v-if="toast"
       :message="
         toast.message
       "
+      :show-undo="toast.showUndo !== false"
       @undo="
         handleUndoTrash
       "

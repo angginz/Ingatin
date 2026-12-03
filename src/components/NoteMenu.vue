@@ -2,6 +2,7 @@
 import {
   Archive,
   ArchiveRestore,
+  Copy,
   MoreHorizontal,
   Pin,
   PinOff,
@@ -24,6 +25,7 @@ const props = defineProps({
 
 const emit = defineEmits([
   'toggle-pin',
+  'duplicate',
   'archive',
   'unarchive',
   'trash',
@@ -109,6 +111,28 @@ function close() {
         />
 
         {{ note.pinned ? 'Unpin' : 'Pin' }}
+      </button>
+
+      <button
+        class="
+          flex w-full
+          items-center gap-3
+          px-3 py-2
+          text-left
+          text-sm
+          text-zinc-700
+          hover:bg-zinc-100
+
+          dark:text-zinc-300
+          dark:hover:bg-zinc-800
+        "
+        @click="
+          emit('duplicate', note.id);
+          close();
+        "
+      >
+        <Copy :size="16" />
+        Duplicate
       </button>
 
       <button

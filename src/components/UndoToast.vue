@@ -9,6 +9,11 @@ defineProps({
     type: String,
     default: 'Note moved to trash',
   },
+
+  showUndo: {
+    type: Boolean,
+    default: true,
+  },
 })
 
 defineEmits([
@@ -41,6 +46,7 @@ defineEmits([
     </span>
 
     <button
+      v-if="showUndo"
       class="
         flex items-center gap-1.5
         font-semibold

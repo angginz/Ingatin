@@ -35,6 +35,15 @@ Project ini merupakan hasil rewrite dari versi sebelumnya yang menggunakan HTML,
 - Responsive layout
 - Local storage persistence
 - Keyboard shortcuts
+- Custom confirmation modal
+- Import / Export notes (JSON backup)
+- Auto title
+- Note colors
+- Tag filter
+- Note duplication
+- Checklist notes
+- Automatic Trash cleanup (30 days)
+- Quick Guide modal & starter note
 
 ---
 
@@ -44,7 +53,9 @@ Project ini merupakan hasil rewrite dari versi sebelumnya yang menggunakan HTML,
 |---|---|
 | `N` | Create new note |
 | `/` | Focus search |
-| `Esc` | Close editor / cancel selection |
+| `?` | Open Quick Guide |
+| `Esc` | Close editor / modal / cancel selection |
+| `Alt + N` | Create new note anytime |
 | `Cmd + Enter` | Create new note on macOS |
 | `Ctrl + Enter` | Create new note on Windows / Linux |
 
@@ -73,7 +84,7 @@ git clone <repository-url>
 Masuk ke directory project:
 
 ```bash
-cd MyNotes
+cd Ingatin
 ```
 
 Install dependencies
@@ -99,7 +110,9 @@ Ingatin/
 ├── src/
 │   ├── components/
 │   │   ├── AppSidebar.vue
+│   │   ├── ConfirmModal.vue
 │   │   ├── EmptyState.vue
+│   │   ├── GuideModal.vue
 │   │   ├── NoteCard.vue
 │   │   ├── NoteEditor.vue
 │   │   ├── NoteMenu.vue
@@ -110,6 +123,7 @@ Ingatin/
 │   │   └── useTheme.js
 │   │
 │   ├── utils/
+│   │   ├── noteColors.js
 │   │   └── storage.js
 │   │
 │   ├── App.vue
@@ -126,18 +140,18 @@ Ingatin/
 
 ## 🚀 Future Roadmap
 ```md
-- [ ] Custom confirmation modal
-- [ ] Import / Export notes
-- [ ] JSON backup
+- [x] Custom confirmation modal
+- [x] Import / Export notes
+- [x] JSON backup
 - [ ] Markdown editor
 - [ ] Rich text editor
-- [ ] Checklist
-- [ ] Auto title
-- [ ] Note colors
-- [ ] Tag filter
+- [x] Checklist
+- [x] Auto title
+- [x] Note colors
+- [x] Tag filter
 - [ ] Drag and drop
-- [ ] Note duplication
-- [ ] Automatic Trash cleanup
+- [x] Note duplication
+- [x] Automatic Trash cleanup
 - [ ] PWA support
 - [ ] Offline installation
 - [ ] IndexedDB storage

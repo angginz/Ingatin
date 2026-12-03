@@ -1,9 +1,13 @@
 <script setup>
+import { ref } from 'vue'
 import {
   Archive,
+  Download,
   Pin,
   StickyNote,
+  Tag,
   Trash2,
+  Upload,
   X,
 } from 'lucide-vue-next'
 
@@ -18,16 +22,43 @@ defineProps({
     required: true,
   },
 
+  availableTags: {
+    type: Array,
+    default: () => [],
+  },
+
+  selectedTag: {
+    type: String,
+    default: null,
+  },
+
   mobileOpen: {
     type: Boolean,
     default: false,
   },
 })
 
-defineEmits([
+const emit = defineEmits([
   'change-view',
+  'select-tag',
+  'export-notes',
+  'import-notes',
   'close',
 ])
+
+const fileInput = ref(null)
+
+function triggerImport() {
+  fileInput.value?.click()
+}
+
+function handleFileChange(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+
+  emit('import-notes', file)
+  event.target.value = ''
+}
 
 const menus = [
   {
@@ -58,7 +89,7 @@ const menus = [
     :class="[
       `
         fixed inset-y-0 left-0 z-50
-        w-72
+        flex w-72 flex-col
         border-r border-zinc-200
         bg-white
         transition-colors
@@ -97,7 +128,7 @@ const menus = [
             dark:text-zinc-100
           "
         >
-          My Notes
+          Ingetin
         </h1>
 
         <p
@@ -131,85 +162,213 @@ const menus = [
       </button>
     </div>
 
-    <nav class="p-3">
-      <button
-        v-for="menu in menus"
-        :key="menu.key"
-        class="
-          mb-1
-          flex w-full
-          items-center
-          justify-between
-          rounded-xl
-          px-3
-          py-2.5
-          text-sm
-          font-medium
-          transition
-        "
-        :class="
-          activeView === menu.key
-            ? `
-              bg-zinc-900
-              text-white
-
-              dark:bg-zinc-100
-              dark:text-zinc-900
-            `
-            : `
-              text-zinc-600
-
-              hover:bg-zinc-100
-              hover:text-zinc-900
-
-              dark:text-zinc-400
-              dark:hover:bg-zinc-800
-              dark:hover:text-zinc-100
-            `
-        "
-        @click="
-          $emit('change-view', menu.key);
-          $emit('close');
-        "
-      >
-        <span
+    <div class="flex-1 overflow-y-auto p-3">
+      <nav>
+        <button
+          v-for="menu in menus"
+          :key="menu.key"
           class="
-            flex items-center
-            gap-3
-          "
-        >
-          <component
-            :is="menu.icon"
-            :size="18"
-          />
-
-          {{ menu.label }}
-        </span>
-
-        <span
-          class="
-            rounded-full
-            px-2
-            py-0.5
-            text-xs
+            mb-1
+            flex w-full
+            items-center
+            justify-between
+            rounded-xl
+            px-3
+            py-2.5
+            text-sm
+            font-medium
+            transition
           "
           :class="
-            activeView === menu.key
+            activeView === menu.key && !selectedTag
               ? `
-                bg-white/15
+                bg-zinc-900
+                text-white
 
-                dark:bg-zinc-900/10
+                dark:bg-zinc-100
+                dark:text-zinc-900
               `
               : `
-                bg-zinc-100
+                text-zinc-600
 
-                dark:bg-zinc-800
+                hover:bg-zinc-100
+                hover:text-zinc-900
+
+                dark:text-zinc-400
+                dark:hover:bg-zinc-800
+                dark:hover:text-zinc-100
               `
           "
+          @click="
+            $emit('change-view', menu.key);
+            $emit('close');
+          "
         >
-          {{ counts[menu.key] }}
-        </span>
-      </button>
-    </nav>
+          <span
+            class="
+              flex items-center
+              gap-3
+            "
+          >
+            <component
+              :is="menu.icon"
+              :size="18"
+            />
+
+            {{ menu.label }}
+          </span>
+
+          <span
+            class="
+              rounded-full
+              px-2
+              py-0.5
+              text-xs
+            "
+            :class="
+              activeView === menu.key && !selectedTag
+                ? `
+                  bg-white/15
+
+                  dark:bg-zinc-900/10
+                `
+                : `
+                  bg-zinc-100
+
+                  dark:bg-zinc-800
+                `
+            "
+          >
+            {{ counts[menu.key] }}
+          </span>
+        </button>
+      </nav>
+
+      <div
+        v-if="availableTags.length"
+        class="mt-6 border-t border-zinc-100 pt-4 dark:border-zinc-800"
+      >
+        <div
+          class="
+            mb-2 flex items-center justify-between px-3
+            text-xs font-semibold uppercase tracking-wider
+            text-zinc-400 dark:text-zinc-500
+          "
+        >
+          <span>Tags</span>
+
+          <button
+            v-if="selectedTag"
+            class="
+              text-[11px] font-medium normal-case tracking-normal
+              text-zinc-500 hover:text-zinc-900
+              dark:text-zinc-400 dark:hover:text-zinc-100
+            "
+            @click="$emit('select-tag', null)"
+          >
+            Clear
+          </button>
+        </div>
+
+        <button
+          v-for="tag in availableTags"
+          :key="tag.name"
+          class="
+            mb-1 flex w-full items-center justify-between
+            rounded-xl px-3 py-2 text-sm font-medium transition
+          "
+          :class="
+            selectedTag === tag.name
+              ? `
+                bg-zinc-900 text-white
+                dark:bg-zinc-100 dark:text-zinc-900
+              `
+              : `
+                text-zinc-600
+                hover:bg-zinc-100 hover:text-zinc-900
+                dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100
+              `
+          "
+          @click="
+            $emit('select-tag', tag.name);
+            $emit('close');
+          "
+        >
+          <span class="flex min-w-0 items-center gap-2.5">
+            <Tag :size="15" class="shrink-0" />
+            <span class="truncate">{{ tag.name }}</span>
+          </span>
+
+          <span
+            class="rounded-full px-2 py-0.5 text-xs"
+            :class="
+              selectedTag === tag.name
+                ? 'bg-white/15 dark:bg-zinc-900/10'
+                : 'bg-zinc-100 dark:bg-zinc-800'
+            "
+          >
+            {{ tag.count }}
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <div
+      class="
+        border-t border-zinc-100 p-3
+        dark:border-zinc-800
+      "
+    >
+      <p
+        class="
+          mb-2 px-3 text-xs font-semibold uppercase tracking-wider
+          text-zinc-400 dark:text-zinc-500
+        "
+      >
+        Backup
+      </p>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          class="
+            flex items-center justify-center gap-2
+            rounded-xl border border-zinc-200 bg-white
+            px-3 py-2 text-xs font-medium text-zinc-700
+            transition hover:bg-zinc-50
+
+            dark:border-zinc-700 dark:bg-zinc-800
+            dark:text-zinc-200 dark:hover:bg-zinc-700
+          "
+          @click="$emit('export-notes')"
+        >
+          <Download :size="14" />
+          Export
+        </button>
+
+        <button
+          class="
+            flex items-center justify-center gap-2
+            rounded-xl border border-zinc-200 bg-white
+            px-3 py-2 text-xs font-medium text-zinc-700
+            transition hover:bg-zinc-50
+
+            dark:border-zinc-700 dark:bg-zinc-800
+            dark:text-zinc-200 dark:hover:bg-zinc-700
+          "
+          @click="triggerImport"
+        >
+          <Upload :size="14" />
+          Import
+        </button>
+      </div>
+
+      <input
+        ref="fileInput"
+        type="file"
+        accept=".json,application/json"
+        class="hidden"
+        @change="handleFileChange"
+      >
+    </div>
   </aside>
 </template>

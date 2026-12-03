@@ -7,6 +7,8 @@ import {
 } from 'lucide-vue-next'
 
 import NoteMenu from './NoteMenu.vue'
+import { TRASH_RETENTION_DAYS } from '../composables/useNotes'
+import { getNoteColor } from '../utils/noteColors'
 
 defineProps({
   note: {
@@ -36,6 +38,7 @@ defineEmits([
   'restore',
   'delete-permanent',
   'toggle-pin',
+  'duplicate',
   'archive',
   'unarchive',
   'toggle-select',
@@ -50,6 +53,14 @@ function formatDate(date) {
     }
   ).format(new Date(date))
 }
+
+function getTrashDaysLeft(deletedAt) {
+  if (!deletedAt) return TRASH_RETENTION_DAYS
+  const elapsedDays = Math.floor(
+    (Date.now() - new Date(deletedAt).getTime()) / (24 * 60 * 60 * 1000)
+  )
+  return Math.max(0, TRASH_RETENTION_DAYS - elapsedDays)
+}
 </script>
 
 <template>
@@ -59,18 +70,12 @@ function formatDate(date) {
       cursor-pointer
       rounded-2xl
       border
-      border-zinc-200
-      bg-white
       transition
 
-      hover:border-zinc-300
       hover:shadow-md
-
-      dark:border-zinc-800
-      dark:bg-zinc-900
-      dark:hover:border-zinc-700
     "
     :class="[
+      getNoteColor(note.color).cardClass,
       viewMode === 'grid'
         ? 'p-5'
         : 'flex items-center gap-5 p-4',
@@ -265,6 +270,13 @@ function formatDate(date) {
             )
           "
 
+          @duplicate="
+            $emit(
+              'duplicate',
+              $event
+            )
+          "
+
           @archive="
             $emit(
               'archive',
@@ -288,8 +300,60 @@ function formatDate(date) {
         />
       </div>
 
+      <!-- Checklist Content -->
+      <div
+        v-if="note.type === 'checklist'"
+        class="space-y-1.5 text-sm leading-6 text-zinc-600 dark:text-zinc-400"
+        :class="viewMode === 'grid' ? 'min-h-20' : ''"
+      >
+        <template v-if="note.items?.length">
+          <div
+            v-for="item in note.items.slice(0, viewMode === 'grid' ? 4 : 2)"
+            :key="item.id"
+            class="flex items-center gap-2"
+          >
+            <span
+              class="
+                flex h-4 w-4 shrink-0 items-center justify-center
+                rounded border
+              "
+              :class="
+                item.done
+                  ? 'border-zinc-700 bg-zinc-700 text-white dark:border-zinc-300 dark:bg-zinc-300 dark:text-zinc-900'
+                  : 'border-zinc-300 dark:border-zinc-600'
+              "
+            >
+              <Check v-if="item.done" :size="10" />
+            </span>
+
+            <span
+              class="truncate"
+              :class="
+                item.done
+                  ? 'text-zinc-400 line-through dark:text-zinc-500'
+                  : ''
+              "
+            >
+              {{ item.text || 'Untitled item' }}
+            </span>
+          </div>
+
+          <p
+            v-if="note.items.length > (viewMode === 'grid' ? 4 : 2)"
+            class="text-xs text-zinc-400 dark:text-zinc-500"
+          >
+            +{{ note.items.length - (viewMode === 'grid' ? 4 : 2) }} more items
+          </p>
+        </template>
+
+        <p v-else class="text-zinc-400 dark:text-zinc-500">
+          Empty checklist...
+        </p>
+      </div>
+
       <!-- Content -->
       <p
+        v-else
         class="
           whitespace-pre-line
           text-sm
@@ -346,17 +410,34 @@ function formatDate(date) {
       <div
         class="
           mt-5
+          flex
+          items-center
+          justify-between
+          gap-2
           text-xs
           text-zinc-400
 
           dark:text-zinc-500
         "
       >
-        {{
-          formatDate(
-            note.updatedAt
-          )
-        }}
+        <span>
+          {{
+            formatDate(
+              note.updatedAt
+            )
+          }}
+        </span>
+
+        <span
+          v-if="activeView === 'trash' && note.deletedAt"
+          class="font-medium text-amber-600 dark:text-amber-400"
+        >
+          {{
+            getTrashDaysLeft(note.deletedAt) === 0
+              ? 'Deletes today'
+              : `Deletes in ${getTrashDaysLeft(note.deletedAt)}d`
+          }}
+        </span>
       </div>
     </div>
   </article>
